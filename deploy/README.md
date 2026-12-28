@@ -159,7 +159,7 @@ Format Check
 ↓
 Go Tests
 ↓
-Deployment Manifest Check
+Go vet and Task API binary build
 ```
 
 The current pipeline stops here.

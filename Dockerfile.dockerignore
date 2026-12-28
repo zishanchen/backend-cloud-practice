@@ -1,0 +1,4 @@
+**
+!go.mod
+!go.sum
+!01-go/06-database/02-mysql-repository/*.go
