@@ -1,0 +1,34 @@
+name: Task API integration
+
+on:
+  pull_request:
+    paths:
+      - "01-go/06-database/02-mysql-repository/**"
+      - "02-sql/mysql-task-api-*.sql"
+      - "go.mod"
+      - "go.sum"
+      - "Dockerfile*"
+      - "compose.yaml"
+      - "scripts/smoke.py"
+      - ".github/workflows/task-api.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose up --build --wait --wait-timeout 150
+      - run: docker compose run --rm --build test
+      - run: python3 scripts/smoke.py
+      - if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs api
+      - if: always()
+        run: docker compose down -v

@@ -1,5 +1,7 @@
 # MySQL Repository Practice
 
+[Run the full stack and check the API](../../../README.md#run-the-api) from the repository root. The Compose test service supplies a dedicated local MySQL connection.
+
 This exercise builds a small Go HTTP API with a layered architecture:
 
 ```text
@@ -20,7 +22,7 @@ The main goals are:
 
 - separate HTTP logic from database access
 - introduce a Service layer for business logic
-- implement Repository methods for `Create`, `Get`, and `List`
+- implement Repository methods for `Create`, `Get`, `List` and `UpdateDone`
 - use parameterized MySQL queries with `?`
 - avoid SQL injection
 - use `context.Context` with database operations
@@ -41,13 +43,16 @@ The main goals are:
 ├── service.go
 ├── service_test.go
 ├── repository.go
+├── repository_integration_test.go
+├── routes_test.go
 └── README.md
 ```
 
-The SQL schema is stored in:
+Load these schema files in order for the task table and its audit trail.
 
 ```text
 02-sql/mysql-task-api-schema.sql
+02-sql/mysql-task-api-audit.sql
 ```
 
 ---
@@ -96,6 +101,7 @@ The Handler should call:
 h.service.Create(...)
 h.service.Get(...)
 h.service.List(...)
+h.service.UpdateDone(...)
 ```
 
 It should not contain SQL such as:
@@ -166,6 +172,8 @@ type TaskRepository interface {
 	List(
 		ctx context.Context,
 	) ([]Task, error)
+
+	UpdateDone(ctx context.Context, id int64, done bool) (Task, error)
 }
 ```
 
@@ -919,15 +927,13 @@ Service + fake Repository
 
 are unit tests.
 
-A future test such as:
+The [transaction integration test](repository_integration_test.go) uses a real MySQL connection when `MYSQL_DSN` is set. Run `docker compose run --rm --build test` from the repository root to verify the successful change, duplicate conflict and audit count.
 
 ```text
 MySQLTaskRepository
 ↓
 real MySQL
 ```
-
-would be an integration test.
 
 Difference:
 

@@ -24,31 +24,9 @@ func main() {
 
 	handler := NewTaskHandler(service)
 
-	mux := http.NewServeMux()
-
-	mux.HandleFunc(
-		"GET /tasks",
-		handler.List,
-	)
-
-	mux.HandleFunc(
-		"GET /tasks/{id}",
-		handler.Get,
-	)
-
-	mux.HandleFunc(
-		"POST /tasks",
-		handler.Create,
-	)
-
-	mux.HandleFunc(
-		"PATCH /tasks/{id}/done",
-		handler.UpdateDone,
-	)
-
 	server := &http.Server{
 		Addr:              ":8081",
-		Handler:           mux,
+		Handler:           routes(handler, db.PingContext),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -59,6 +37,33 @@ func main() {
 	if err := server.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func routes(handler *TaskHandler, ping func(context.Context) error) http.Handler {
+	mux := http.NewServeMux()
+
+	// Liveness only checks the HTTP process. A database outage should not
+	// make an orchestrator restart every API replica.
+	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
+
+	mux.HandleFunc("GET /ready", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), time.Second)
+		defer cancel()
+
+		if err := ping(ctx); err != nil {
+			writeError(w, http.StatusServiceUnavailable, "database unavailable")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	})
+
+	mux.HandleFunc("GET /tasks", handler.List)
+	mux.HandleFunc("GET /tasks/{id}", handler.Get)
+	mux.HandleFunc("POST /tasks", handler.Create)
+	mux.HandleFunc("PATCH /tasks/{id}/done", handler.UpdateDone)
+	return mux
 }
 
 func openDB() (*sql.DB, error) {

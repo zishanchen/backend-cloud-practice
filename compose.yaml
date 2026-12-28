@@ -1,0 +1,56 @@
+name: backend-cloud-practice
+
+# Local, disposable credentials. MySQL is only reachable on the Compose network.
+x-api-env: &api-env
+  MYSQL_DSN: "task:local-only@tcp(mysql:3306)/taskdb?timeout=2s&readTimeout=3s&writeTimeout=3s"
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: taskdb
+      MYSQL_USER: task
+      MYSQL_PASSWORD: local-only
+    volumes:
+      - task-data:/var/lib/mysql
+      - ./02-sql/mysql-task-api-schema.sql:/docker-entrypoint-initdb.d/01-tasks.sql:ro
+      - ./02-sql/mysql-task-api-audit.sql:/docker-entrypoint-initdb.d/02-audit.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u "$$MYSQL_USER"
+          "$$MYSQL_DATABASE" -e 'SELECT 1 FROM api_tasks LIMIT 0; SELECT 1 FROM api_task_audit_logs LIMIT 0'
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
+  api:
+    build: .
+    environment: *api-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8081:8081"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      target: source
+    environment: *api-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["go", "test", "-count=1", "-v", "."]
+
+volumes:
+  task-data:
